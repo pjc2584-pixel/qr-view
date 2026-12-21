@@ -35,6 +35,7 @@ dl{display:grid;grid-template-columns:minmax(84px,auto) 1fr;gap:8px 14px;margin:
 dt{color:var(--mute)}dd{margin:0;font-weight:500;white-space:pre-line}
 .hist dl{border:0;padding:0;margin:6px 0 0;font-size:15px}
 .hist b{font-size:17px;font-variant-numeric:tabular-nums}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}.st{font-size:14px;color:var(--mute)}.st.open{background:var(--warnbg);color:var(--warn);font-weight:600;border-radius:6px;padding:2px 10px}
 .pick{width:100%;text-align:left;justify-content:flex-start;margin-top:8px}
 </style>
 </head>
@@ -62,7 +63,7 @@ dt{color:var(--mute)}dd{margin:0;font-weight:500;white-space:pre-line}
   <label class="btn" for="photo" style="margin-bottom:12px">사진으로 찍어서 읽기</label>
   <input id="photo" type="file" accept="image/*" capture="environment" style="position:absolute;opacity:0;width:1px;height:1px">
   <form id="find" class="card">
-    <label for="q">자산번호 직접 입력</label>
+    <label for="q">자산번호 또는 설치번호 입력</label>
     <div class="row"><input id="q" type="text" inputmode="numeric" placeholder="예: 800342" autocomplete="off"><button class="fix">조회</button></div>
   </form>
   <p id="amsg" class="msg" role="alert" hidden></p>
@@ -10299,16 +10300,24 @@ $('find').onsubmit=e=>{e.preventDefault();const q=$('q').value;if(q.trim()){stop
 function pairs(o){const d=el('dl');for(const [k,v] of o)if(v!==''){d.append(el('dt','',k),el('dd','',v))}return d}
 function show(raw){
   if(!db)return;touch();
-  say('amsg','');const no=assetNo(raw),d=db.map.get(no),hs=db.hm.get(no)||[],R=$('res');R.replaceChildren();
+  say('amsg','');let no=assetNo(raw);const dg=String(raw).trim();
+  if(/^\d{1,11}$/.test(dg)){
+    const p=dg.padStart(11,'0'),c=db.devices.filter(x=>x.no.slice(1)===p||x.inst===dg);
+    if(c.length===1)no=c[0].no;
+    else if(c.length){const b=el('div','card');b.append(el('h2','','장비를 선택하세요'));
+      for(const x of c){const t=el('button','pick',`${x.title||'이름 없음'} · ${x.no}`);t.type='button';t.onclick=()=>show(x.no);b.append(t)}
+      $('res').replaceChildren(b);return}
+  }
+  const d=db.map.get(no),hs=db.hm.get(no)||[],R=$('res');R.replaceChildren();
   if(!d&&!hs.length){
-    const c=el('div','card');c.append(el('h2','','등록되지 않은 장비'),el('p','no',no),el('p','','이 자료에 없는 자산번호입니다. 자료 기준일 이후에 등록된 장비일 수 있습니다.'));
+    const c=el('div','card');c.append(el('h2','',db.list===false?'수리이력이 없습니다':'등록되지 않은 장비'),el('p','no',no),el('p','',db.list===false?`${db.from} ~ ${db.to} 사이에 수리이력이 없는 장비입니다.`:'이 자료에 없는 자산번호입니다. 자료 기준일 이후에 등록된 장비일 수 있습니다.'));
     R.append(c);c.scrollIntoView({block:'nearest'});return}
   const c=el('div','card');
   c.append(el('h2','',d&&d.title||'장비목록에 없는 장비'),el('p','no',no));
   if(d)c.append(pairs(d.f));R.append(c);
-  R.append(el('h3','',`수리이력 ${hs.length}건`));
+  R.append(el('h3','',`수리이력 ${hs.length}건`));if(db.from)R.append(el('p','stamp',`${db.from} ~ ${db.to}`));
   if(!hs.length)R.append(el('p','stamp','이 자료에는 수리이력이 없습니다.'));
-  for(const h of hs){const b=el('div','card hist');b.append(el('b','',h.date||'날짜 없음'),pairs(h.f));R.append(b)}
+  for(const h of hs){const b=el('div','card hist');const t=el('div','top');t.append(el('b','',h.date||'날짜 없음'));if(h.st)t.append(el('span','st'+(h.st==='완료'?'':' open'),h.st));b.append(t,pairs(h.f));R.append(b)}
   c.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
 }
 auto();
