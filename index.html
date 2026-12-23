@@ -8,7 +8,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0B2545">
 <meta name="apple-mobile-web-app-title" content="BME 조회">
-<title>BME System · 수리이력 조회</title>
+<title>BME System · 장비 조회</title>
 <style>
 /* BME System(erp.css)과 같은 색 · 모양을 휴대폰 크기에 맞춘 것 */
 :root{color-scheme:dark;--navy:#0B2545;--navy2:#13315C;--bg:#171D2A;--win:#1F2636;--panel:#252E41;--panel2:#2C3649;--line:#3A4560;--line2:#2F3950;--in:#0F1521;--in-line:#34405A;--text:#E3E8F1;--dim:#9AA6BC;--label:#D5DBE6;--green1:#357F30;--green2:#1E5A1C;--green-b:#4C9A43;--green-l:#5DBB4F;--orange:#F0A35A}
@@ -65,13 +65,19 @@ dd{background:var(--panel);color:var(--text);white-space:pre-line}
 .top b{color:#fff;font-size:16px;font-variant-numeric:tabular-nums}
 .st{font-size:13px;font-weight:700;border-radius:9px;padding:1px 10px;background:#1E4A30;color:#BDEBCB}
 .st.open{background:#5A3A16;color:#FFD9A8}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0 0 12px;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.tabs button{border:0;border-radius:0;background:var(--panel);color:var(--dim);font-weight:600;min-height:48px}
+.tabs button+button{border-left:1px solid var(--line)}
+.tabs button[aria-selected=true]{background:linear-gradient(180deg,var(--green1),var(--green2));color:#fff}
+.link{width:100%;margin-top:12px}
+.st.bad{background:#5A2A2A;color:#FFC9C2}
 .pick{width:100%;text-align:left;justify-content:flex-start;margin-top:8px;font-weight:400}
 </style>
 </head>
 <body>
 <header><div><div class="brand">🏥 BME System<small>Biomedical Engineering</small></div><button id="lock" class="small" hidden>로그아웃</button></div></header>
 <main>
-<div class="band"><h1>수리이력 조회</h1><p id="stamp" class="stamp">장비 라벨의 QR로 수리이력을 확인합니다</p></div>
+<div class="band"><h1 id="ttl">장비 조회</h1><p id="stamp" class="stamp">장비 라벨의 QR로 수리이력을 확인합니다</p></div>
 
 <form id="login" class="card">
   <input type="text" name="username" value="bme" autocomplete="username" hidden>
@@ -87,6 +93,7 @@ dd{background:var(--panel);color:var(--text);white-space:pre-line}
 </form>
 
 <section id="app" hidden>
+  <div class="tabs" role="tablist"><button type="button" role="tab" id="t-h" data-v="h">🔧 수리이력 조회</button><button type="button" role="tab" id="t-d" data-v="d">🩺 의료기기정보 조회</button></div>
   <div id="cam" hidden><video id="v" playsinline muted></video><i></i><p>QR을 네모 안에 맞추세요</p></div>
   <button class="main" id="scan" style="margin:0 0 8px">📷 QR 스캔</button>
   <input id="photo" type="file" accept="image/*" capture="environment" style="position:absolute;opacity:0;width:1px;height:1px">
@@ -10328,15 +10335,35 @@ $('photo').onchange=async e=>{
 };
 $('find').onsubmit=e=>{e.preventDefault();const q=$('q').value;if(q.trim()){stopCam();$('q').blur();show(q)}};
 function pairs(o){const d=el('dl');for(const [k,v] of o)if(v!==''){d.append(el('dt','',k),el('dd','',v))}return d}
+let view='h',cur=null;try{view=localStorage.getItem('qr-view')==='d'?'d':'h'}catch(_){}
+function tabs(){for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-selected',b.dataset.v===view)}
+for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{view=b.dataset.v;try{localStorage.setItem('qr-view',view)}catch(_){}tabs();touch();if(cur)show(cur,true)};
+tabs();
+// 의료기기정보 묶음 (엑셀 열 이름 기준)
+const GROUP=[['기본 정보',/^(한글명|설치번호|모델명|제조회사|국가구분|일련번호|대분류|중분류|소분류|장비구분|기기구분|식약등급|식약코드|이전관리번호)$/],
+ ['설치 위치',/부서|설치장소|실방/],['구입 · 보증 · 점검',/취득일|검수일|점검주기|보증|년수|태그|PACS|EMR|폐기/],['A/S 업체',/취득처|A\/S/]];
+const BRIEF=/^(한글명|설치번호|모델명|운영부서명?|설치장소|일련번호)$/;
+function devInfo(d){
+  const b=el('div');const rest=d.f.slice();
+  for(const [t,re] of GROUP){const g=rest.filter(x=>re.test(x[0]));if(!g.length)continue;for(const x of g)rest.splice(rest.indexOf(x),1);b.append(el('h3','sec',t),pairs(g))}
+  if(rest.length)b.append(el('h3','sec','기타'),pairs(rest));
+  for(const e of b.querySelectorAll('h3.sec+dl'))e.style.marginBottom='16px';
+  return b;
+}
+function warranty(d){
+  const v=(d.f.find(x=>x[0]==='보증종료일')||[])[1];if(!v||!/^\d{4}-\d{2}-\d{2}/.test(v))return null;
+  const n=new Date(),t=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+  return v.slice(0,10)>=t?el('span','st','보증중 ~'+v.slice(0,10)):el('span','st bad','보증 만료');
+}
 function win(title,no){
   const w=el('div','win'),h=el('div','win-h'),b=el('div','win-b');
   h.append(el('h2','',title));if(no)h.append(el('p','no',no));w.append(h,b);return[w,b];
 }
-function show(raw){
-  if(!db)return;touch();
-  say('amsg','');let no=assetNo(raw);const dg=String(raw).trim();
+function show(raw,keep){
+  if(!db)return;touch();if(!keep)cur=null;
+  $('ttl').textContent=view==='h'?'수리이력 조회':'의료기기정보 조회';say('amsg','');let no=assetNo(raw);const dg=String(raw).trim();
   if(/^\d{1,11}$/.test(dg)){
-    const p=dg.padStart(11,'0'),c=db.devices.filter(x=>x.no.slice(1)===p||x.inst===dg);
+    const p=dg.padStart(11,'0'),c=db.devices.filter(x=>x.no.slice(1)===p||x.inst===dg||x.f.some(f=>f[0]==='이전관리번호'&&f[1]===dg));
     if(c.length===1)no=c[0].no;
     else if(c.length){const [w,b]=win('장비를 선택하세요');b.append(el('p','','번호가 같은 장비가 여러 대 있습니다.'));
       for(const x of c){const t=el('button','pick',`${x.title||'이름 없음'} · ${x.no}`);t.type='button';t.onclick=()=>show(x.no);b.append(t)}
@@ -10347,8 +10374,18 @@ function show(raw){
     const [w,b]=win(db.list===false?'수리이력이 없습니다':'등록되지 않은 장비',no);
     b.append(el('p','',db.list===false?`${db.from} ~ ${db.to} 사이에 수리이력이 없는 장비입니다.`:'이 자료에 없는 자산번호입니다. 자료 기준일 이후에 등록된 장비일 수 있습니다.'));
     R.append(w);w.scrollIntoView({block:'nearest'});return}
-  const [w,b]=win('🩺 '+(d&&d.title||'장비목록에 없는 장비'),no);
-  if(d&&d.f.length)b.append(el('h3','sec','기본 정보'),pairs(d.f));else b.append(el('p','','장비 정보가 없습니다.'));
+  cur=no;
+  const [w,b]=win('🩺 '+(d&&d.title||'장비 정보 없음'),no);
+  const wr=d&&warranty(d);if(wr){wr.style.marginTop='6px';wr.style.display='inline-block';w.firstChild.append(wr)}
+  const H=view==='h';$('ttl').textContent=H?'수리이력 조회':'의료기기정보 조회';
+  if(!H){
+    if(d&&d.f.length)b.append(devInfo(d));else b.append(el('p','',db.list?'의료기기정보에 없는 장비입니다.':'의료기기정보가 아직 올라오지 않았습니다. 수리이력에 나온 정보만 있습니다.'));
+    const m=el('button','link',`🔧 수리이력 ${hs.length}건 보기`);m.type='button';m.onclick=()=>$('t-h').click();b.append(m);
+    R.append(w);w.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});return;
+  }
+  const brief=d?d.f.filter(x=>BRIEF.test(x[0])):[];
+  if(brief.length)b.append(el('h3','sec','기본 정보'),pairs(brief));else b.append(el('p','','장비 정보가 없습니다.'));
+  if(d&&d.f.length>brief.length){const m=el('button','link','🩺 의료기기정보 전체 보기');m.type='button';m.onclick=()=>$('t-d').click();b.append(m)}
   R.append(w,el('h3','sec',`수리이력 ${hs.length}건`));
   if(db.from)R.append(el('p','sub',`자료 기간 ${db.from} ~ ${db.to}`));
   if(!hs.length)R.append(el('p','','이 자료에는 수리이력이 없습니다.'));
