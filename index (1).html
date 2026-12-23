@@ -10399,7 +10399,18 @@ function show(raw,keep){
   if(hs.length>MORE){const m=el('button','',`이전 이력 ${hs.length-MORE}건 더 보기`);m.type='button';m.style.width='100%';m.onclick=()=>{touch();m.replaceWith(...hs.slice(MORE).map(card))};R.append(m)}
   w.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
 }
-auto();
+// 새 화면이 올라왔는지 확인하고, 있으면 한 번만 새로 불러온다 (바로가기 주소는 그대로)
+const VER='2026-12-23b';
+async function newer(){
+  try{
+    const r=await fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+    const m=(await r.text()).match(/const VER='([^']+)'/);if(!m||m[1]===VER)return;
+    if(sessionStorage.getItem('qr-ver')===m[1])return;sessionStorage.setItem('qr-ver',m[1]);
+    stopCam();location.replace(location.pathname+'?v='+encodeURIComponent(m[1])+location.hash);
+  }catch(_){}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)newer()});
+auto();newer();
 </script>
 </body>
 </html>
